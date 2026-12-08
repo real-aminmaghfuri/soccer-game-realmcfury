@@ -44,13 +44,28 @@ function drawStands(ctx, state) {
   ctx.fillRect(0, FIELD.y + FIELD.h, CANVAS_W, CANVAS_H - FIELD.y - FIELD.h);
   ctx.fillRect(0, 64, FIELD.x, FIELD.y + FIELD.h - 64);
   ctx.fillRect(FIELD.x + FIELD.w, 64, CANVAS_W - FIELD.x - FIELD.w, FIELD.y + FIELD.h - 64);
+  // Saat gol: sapuan cahaya hangat merata di tribun ujung pencetak gol,
+  // supaya reaksi penonton terbaca dalam frame beku, bukan hanya saat bergerak.
+  // (Sapuan merata, bukan gradien: gradien menambah ribuan warna unik dan
+  // menggelembungkan ukuran PNG melewati batas 256 KiB.)
+  if (state.phase === 'goal') {
+    ctx.fillStyle = 'rgba(255,225,77,0.14)';
+    ctx.fillRect(state.lastScorer === 'home' ? CANVAS_W - 190 : 0, 64, 190, CANVAS_H - 64);
+  }
   // Penonton: titik-titik warna-warni, melompat saat gol.
   const bounce = state.excitement;
+  // Saat gol, penonton dekat ujung gawang pencetak gol (SIN menyerang ke
+  // kanan, ELA ke kiri) melompat lebih tinggi dan bersinar, supaya tribun
+  // di screenshot GOAL jelas berbeda dari tribun statis di cover.
+  const goalBoost = state.phase === 'goal' ? 1 : 0;
+  const scoreX = state.lastScorer === 'home' ? CANVAS_W : 0;
   for (const d of state.crowd) {
     const lift = bounce > 0.02 ? Math.abs(Math.sin(state.t * 9 + d.phase)) * 15 * bounce : 0;
+    const near = goalBoost ? Math.max(0, 1 - Math.abs(d.x - scoreX) / 340) : 0;
+    const extraLift = near * 14;
     ctx.fillStyle = d.color;
     ctx.beginPath();
-    ctx.arc(d.x, d.y - lift, d.r * (1 + bounce * 1.1), 0, Math.PI * 2);
+    ctx.arc(d.x, d.y - lift - extraLift, d.r * (1 + bounce * 1.1), 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -195,7 +210,7 @@ function drawBall(ctx, state) {
   if (speed > 200 && !b.owner) {
     for (let i = 0; i < b.trail.length; i++) {
       const tp = b.trail[i];
-      const a = 0.65 + (i / b.trail.length) * 0.3;
+      const a = 0.8 + (i / b.trail.length) * 0.2;
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
       ctx.beginPath();
       ctx.arc(tp.x, tp.y - (tp.z || 0) * 0.55, BALL_R, 0, Math.PI * 2);
@@ -213,7 +228,7 @@ function drawBall(ctx, state) {
   ctx.fill();
   // Bola digambar lebih besar dari ukuran fisiknya, dengan cincin putih
   // supaya menonjol dari rumput dan pemain; fisika tetap memakai BALL_R.
-  const br = BALL_R * 1.18 * (1 + lift * 0.45);
+  const br = BALL_R * 1.35 * (1 + lift * 0.45);
   const by = b.y - b.z * 0.55;
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#ffffff';
@@ -254,7 +269,12 @@ function drawScoreboard(ctx, state) {
   ctx.fillText(`${state.score.home} – ${state.score.away}`, x + w / 2, y + 19);
   ctx.fillStyle = TEAM_AWAY.kit;
   ctx.fillText('ELA', x + w - 52, y + 19);
-  ctx.font = 'bold 17px Arial, sans-serif';
+  ctx.font = 'bold 22px Arial, sans-serif';
+  ctx.fillStyle = '#ffe14d';
+  // Strip gelap di belakang jam + babak, supaya kontras dari papan skor.
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  roundRect(ctx, x + w / 2 - 125, y + 30, 250, 22, 6);
+  ctx.fill();
   ctx.fillStyle = '#ffe14d';
   ctx.fillText(`${formatClock(state.clock)}   •   ${halfLabel(state)}`, x + w / 2, y + 42);
 }
@@ -315,7 +335,7 @@ function drawConfetti(ctx, state) {
   const colors = ['#ffe14d', '#ff5a5a', '#4c8de2', '#7ed07e', '#ff9ff3', '#ffffff'];
   const fract = (v) => v - Math.floor(v);
   const ball = state.ball;
-  for (let i = 0; i < 130; i++) {
+  for (let i = 0; i < 50; i++) {
     const h1 = fract(Math.sin(i * 12.9898) * 43758.5453);
     const h2 = fract(Math.sin(i * 78.233) * 12543.1234);
     const h3 = fract(Math.sin(i * 37.719) * 9876.5432);
@@ -332,6 +352,21 @@ function drawConfetti(ctx, state) {
     if (Math.hypot(x - ball.x, y - ball.y) < 70) continue;
     ctx.fillStyle = colors[i % colors.length];
     ctx.fillRect(x, y, 5, 3.5);
+  }
+  // Semburan konfeti besar di sekitar gawang pencetak gol: bukti reaksi
+  // penonton yang terbaca dalam satu frame beku di contact sheet.
+  if (state.phase === 'goal') {
+    const gx = state.lastScorer === 'home' ? FIELD.x + FIELD.w : FIELD.x;
+    const dir = state.lastScorer === 'home' ? -1 : 1;
+    for (let i = 0; i < 16; i++) {
+      const h1 = fract(Math.sin(i * 91.7 + 3.1) * 43758.5453);
+      const h2 = fract(Math.sin(i * 47.3 + 7.7) * 12543.1234);
+      const x = gx + dir * (24 + h1 * 190);
+      const y = 92 + h2 * 536;
+      if (Math.hypot(x - ball.x, y - ball.y) < 70) continue;
+      ctx.fillStyle = colors[(i + 2) % colors.length];
+      ctx.fillRect(x, y, 7, 5);
+    }
   }
 }
 
@@ -426,6 +461,9 @@ export function render(ctx, state) {
     drawBanner(ctx, 'HALF-TIME', `SIN ${state.score.home} – ${state.score.away} ELA`, '#ffffff');
   } else if (state.phase === 'fulltime') {
     drawFulltime(ctx, state);
+    // Gambar ulang bola di atas overlay gelap, supaya bola tetap bisa
+    // ditemukan di screenshot full-time (preset menaruhnya di ruang terbuka).
+    drawBall(ctx, state);
   }
   if (state.paused && state.phase === 'play') {
     drawBanner(ctx, 'PAUSED', 'Tekan P untuk lanjut', '#ffffff');

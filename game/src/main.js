@@ -8,7 +8,7 @@ import { updateAI, bestPassTarget } from './ai.js';
 import { buildTeams, freshBall, resetKickoff, startMatch, applyGoal, updateMatch } from './match.js';
 import { render, buildCrowd } from './render.js';
 import { SoundBank } from './audio.js';
-import { applyShotPreset } from './shots.js';
+import { applyShotPreset } from './shotPresets.js';
 
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
