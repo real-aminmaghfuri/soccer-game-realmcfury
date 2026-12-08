@@ -3,7 +3,7 @@
 import { CANVAS_W, CANVAS_H, FIELD, GOAL, BASE_SPEED, SPRINT_MULT, STAMINA_DRAIN, STAMINA_REGEN, TEAM_HOME, TEAM_AWAY } from './config.js';
 import { mulberry32, clamp, dist, angleTo } from './random.js';
 import { Input } from './input.js';
-import { updateBall, moveToward, kickBall, passBall, shootBall, tryCatch, separatePlayers, clampPlayer } from './physics.js';
+import { updateBall, moveToward, kickBall, passBall, shootBall, chargeShot, tryCatch, separatePlayers, clampPlayer } from './physics.js';
 import { updateAI, bestPassTarget } from './ai.js';
 import { buildTeams, freshBall, resetKickoff, startMatch, applyGoal, updateMatch } from './match.js';
 import { render, buildCrowd } from './render.js';
@@ -30,6 +30,8 @@ const state = {
   excitement: 0,
   goalTimer: 0,
   htTimer: 0,
+  charge: 0,
+  enterHeld: false,
   t: 0,
   lastScorer: 'home',
   lastOwnerTeam: 'home',
@@ -91,17 +93,30 @@ function controlledStep(dt) {
   }
 }
 
-function tryPassOrShoot() {
+function tryPassOrShoot(dt) {
   const p = state.controlled;
   const ball = state.ball;
-  if (!p || ball.owner !== p) return;
+  if (!p || ball.owner !== p) {
+    state.charge = 0;
+    state.enterHeld = false;
+    return;
+  }
   const home = p.team === 'home';
   const goalX = home ? FIELD.x + FIELD.w : FIELD.x;
   const goalY = FIELD.y + FIELD.h / 2;
-  // Enter: tembak ke gawang lawan.
-  if (input.pressed('Enter')) {
+  // Enter (tahan): isi tenaga tembakan (chargeShot) sampai penuh ~0,8 detik;
+  // lepas: tembak dengan tenaga itu. Ketukan singkat = tembakan pelan datar.
+  if (input.down('Enter')) {
+    state.enterHeld = true;
+    state.charge = Math.min(1, state.charge + dt / 0.8);
+    return;
+  }
+  if (state.enterHeld) {
+    state.enterHeld = false;
+    const power = state.charge;
+    state.charge = 0;
     const spread = (p.y < goalY ? -1 : 1) * 30;
-    shootBall(ball, p, goalX, goalY + spread);
+    chargeShot(ball, p, goalX, goalY + spread, power);
     state.sound.kick();
     return;
   }
@@ -163,7 +178,7 @@ function stealCheck(dt) {
 
 function playStep(dt) {
   controlledStep(dt);
-  tryPassOrShoot();
+  tryPassOrShoot(dt);
   if (input.pressed('Tab', 'KeyQ')) switchControlled();
   updateAI(state, dt);
   separatePlayers(state.players);

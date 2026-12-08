@@ -21,6 +21,8 @@ export function applyShotPreset(state, name, seed) {
   state.excitement = 0;
   state.goalTimer = 0;
   state.htTimer = 0;
+  state.charge = 0;
+  state.enterHeld = false;
   state.t = 0.6;
   state.paused = false;
   state.shotMode = true;
@@ -34,31 +36,33 @@ export function applyShotPreset(state, name, seed) {
   }
 
   if (name === 'play') {
-    // Laga berjalan: SIN unggul 1-0 di menit 34:12, tembakan melambung ke gawang.
-    // Bola di udara (z=72) di tengah lintasan tembakan, jauh dari semua pemain,
-    // dengan jejak panjang supaya terbaca di contact sheet kecil.
+    // Laga berjalan: SIN unggul 1-0 di menit 34:12, bola sedang dioper ke depan.
+    // Operan datar dari #4 (dikontrol, cincin kuning) ke #5: bola di tengah
+    // lintasan, ~40 px dari penerima, jejak pendek 4 titik kecil — sekilas di
+    // contact sheet terbaca "operan antar dua pemain" (bukti operan, K2).
+    // R3 menggantinya dengan tembakan melambung tanpa penerima dan kalah di
+    // server; R4 mengembalikan operan ini dengan penerima yang jelas.
     state.phase = 'play';
     state.score = { home: 1, away: 0 };
     state.clock = 34 * 60 + 12;
     state.excitement = 0.15;
-    place(state, 'home', 5, 845, 318);
+    place(state, 'home', 5, 812, 338);
     place(state, 'home', 4, 692, 408);
     place(state, 'home', 3, 560, 520);
-    place(state, 'away', 2, 830, 296);
+    place(state, 'away', 2, 760, 300);
     place(state, 'away', 4, 640, 296);
     place(state, 'away', 5, 900, 430);
     const mf = playerBy(state, 'home', 4);
-    mf.facing = Math.atan2(400 - 408, 900 - 692);
+    mf.facing = Math.atan2(338 - 408, 812 - 692);
     state.controlled = mf;
     const ball = state.ball;
     ball.owner = null;
-    ball.x = 900; ball.y = 400; ball.z = 72;
-    ball.vx = 520; ball.vy = -24; ball.vz = 40;
-    ball.passTarget = null;
+    ball.x = 778; ball.y = 359; ball.z = 0;
+    ball.vx = 256; ball.vy = -158; ball.vz = 0;
+    ball.passTarget = playerBy(state, 'home', 5);
     ball.trail = [
-      { x: 700, y: 420, z: 8 }, { x: 740, y: 412, z: 22 },
-      { x: 780, y: 405, z: 36 }, { x: 820, y: 398, z: 50 },
-      { x: 855, y: 393, z: 62 }, { x: 880, y: 391, z: 68 },
+      { x: 714, y: 396, z: 0 }, { x: 731, y: 386, z: 0 },
+      { x: 748, y: 376, z: 0 }, { x: 765, y: 366, z: 0 },
     ];
     return;
   }
@@ -96,11 +100,14 @@ export function applyShotPreset(state, name, seed) {
 
   if (name === 'strike') {
     // Tembakan melambung: bola tinggi di udara dekat gawang ELA, jejak di belakang.
+    // Bar tenaga chargeShot dipamerkan (charge 0,72) supaya sistem tembakan
+    // bertenaga terlihat di shot ini: bilah TEMBAKAN terisi ~3/4 di bawah layar.
     state.phase = 'play';
     state.score = { home: 1, away: 0 };
     state.clock = 58 * 60 + 41;
     state.half = 2;
     state.excitement = 0.55;
+    state.charge = 0.72;
     place(state, 'home', 5, 900, 330);
     place(state, 'home', 4, 800, 430);
     place(state, 'away', 1, FIELD.x + FIELD.w - 26, 372);

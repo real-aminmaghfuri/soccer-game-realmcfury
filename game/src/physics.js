@@ -85,6 +85,17 @@ export function shootBall(ball, shooter, goalX, goalY) {
   kickBall(ball, goalX, goalY, SHOT_SPEED, SHOT_LIFT);
 }
 
+// Tembakan bertenaga (chargeShot): tahan Enter untuk mengisi tenaga 0..1,
+// lepas untuk menembak. Makin penuh tenaganya, makin cepat dan makin tinggi
+// bola melambung; ketukan singkat (tenaga kecil) meluncur lebih datar dan
+// lebih pelan — pemain memilih antara tembakan keras atau tembakan terukur.
+export function chargeShot(ball, shooter, goalX, goalY, power) {
+  const p = clamp(power, 0, 1);
+  const speed = SHOT_SPEED * (0.55 + p * 0.6);
+  const lift = SHOT_LIFT * (0.5 + p * 0.8);
+  kickBall(ball, goalX, goalY, speed, lift);
+}
+
 // Satu langkah fisika bola. Mengembalikan 'home'/'away' saat bola melewati
 // garis gawang di dalam mulut gawang, selain itu null.
 export function updateBall(ball, dt) {

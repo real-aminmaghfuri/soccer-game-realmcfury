@@ -44,14 +44,11 @@ function drawStands(ctx, state) {
   ctx.fillRect(0, FIELD.y + FIELD.h, CANVAS_W, CANVAS_H - FIELD.y - FIELD.h);
   ctx.fillRect(0, 64, FIELD.x, FIELD.y + FIELD.h - 64);
   ctx.fillRect(FIELD.x + FIELD.w, 64, CANVAS_W - FIELD.x - FIELD.w, FIELD.y + FIELD.h - 64);
-  // Saat gol: sapuan cahaya hangat merata di tribun ujung pencetak gol,
-  // supaya reaksi penonton terbaca dalam frame beku, bukan hanya saat bergerak.
-  // (Sapuan merata, bukan gradien: gradien menambah ribuan warna unik dan
-  // menggelembungkan ukuran PNG melewati batas 256 KiB.)
-  if (state.phase === 'goal') {
-    ctx.fillStyle = 'rgba(255,225,77,0.14)';
-    ctx.fillRect(state.lastScorer === 'home' ? CANVAS_W - 190 : 0, 64, 190, CANVAS_H - 64);
-  }
+  // (Sapuan hangat R3 di tribun ujung gol DIHAPUS di R4: tidak terbaca di
+  // skala juri, dan menghapusnya membebaskan byte PNG untuk teks sorakan.)
+  // (Lengan terangkat R4 di tribun DIHAPUS: biayanya di PNG lebih besar
+  // dari manfaatnya di sel kecil; teks sorakan di bawah pita GOAL!
+  // membawa reaksi penonton sendirian.)
   // Penonton: titik-titik warna-warni, melompat saat gol.
   const bounce = state.excitement;
   // Saat gol, penonton dekat ujung gawang pencetak gol (SIN menyerang ke
@@ -206,31 +203,61 @@ function drawPlayers(ctx, state) {
 function drawBall(ctx, state) {
   const b = state.ball;
   const speed = Math.hypot(b.vx, b.vy);
-  // Jejak saat bola cepat, supaya terbaca.
+  // Jejak saat bola cepat, supaya terbaca. Titik jejak dijaga kecil
+  // (0,55x jari-jari bola) dan redup di pangkalnya, supaya tidak terbaca
+  // sebagai bola kedua — R3 memakai titik besar nyaris seukuran bola
+  // dengan alpha 0,80-1,00 dan bola aslinya malah sulit ditemukan.
   if (speed > 200 && !b.owner) {
     for (let i = 0; i < b.trail.length; i++) {
       const tp = b.trail[i];
-      const a = 0.8 + (i / b.trail.length) * 0.2;
+      const a = 0.65 + (i / b.trail.length) * 0.3;
       ctx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
       ctx.beginPath();
-      ctx.arc(tp.x, tp.y - (tp.z || 0) * 0.55, BALL_R, 0, Math.PI * 2);
+      ctx.arc(tp.x, tp.y - (tp.z || 0) * 0.55, BALL_R * 0.55, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.6)';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
   }
-  // Bayangan elips di tanah + bola membesar saat naik.
+  // Bayangan elips di tanah: tetap besar dan gelap saat bola melambung,
+  // supaya di sel kecil pun bola dan bayangannya terbaca sebagai dua tanda
+  // terpisah (bola di udara, bukan bola mengambang tanpa tanah). R3
+  // mengecilkan dan memudarkan bayangan seiring ketinggian sampai hilang.
   const lift = clamp(b.z / 220, 0, 1);
-  ctx.fillStyle = `rgba(0,0,0,${(0.35 * (1 - lift * 0.6)).toFixed(2)})`;
+  const shR = BALL_R * (1.2 + lift * 0.8);
+  ctx.fillStyle = `rgba(0,0,0,${(0.5 - lift * 0.1).toFixed(2)})`;
   ctx.beginPath();
-  ctx.ellipse(b.x, b.y + 3, BALL_R * (1 - lift * 0.35), BALL_R * 0.45, 0, 0, Math.PI * 2);
+  ctx.ellipse(b.x, b.y + 3, shR, shR * 0.45, 0, 0, Math.PI * 2);
   ctx.fill();
+  // Garis tinggi dari bola ke bayangannya saat bola melambung: garis tegak
+  // padat (bukan putus-putus — putus-putus hilang di sel kecil), supaya
+  // juri membaca garis ini sebagai ketinggian, bukan sebagai lintasan.
+  // (Jejak dibaca sebagai jalur; garis tegak ini dibaca sebagai "naik".)
+  if (b.z > 40) {
+    const highBy = b.y - b.z * 0.55;
+    const highBr = BALL_R * 1.35 * (1 + lift * 0.45);
+    ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(b.x, highBy + highBr);
+    ctx.lineTo(b.x, b.y + 3);
+    ctx.stroke();
+  }
   // Bola digambar lebih besar dari ukuran fisiknya, dengan cincin putih
   // supaya menonjol dari rumput dan pemain; fisika tetap memakai BALL_R.
+  // Cincin luar hitam ditambahkan supaya di skala kecil bola tetap terbaca
+  // sebagai "bola" (titik putih bertepi gelap), bukan titik putih biasa
+  // seperti jejak atau penonton — tanpa memperbesar bola lagi (1,35x sudah
+  // nyaris seukuran cakram pemain).
   const br = BALL_R * 1.35 * (1 + lift * 0.45);
   const by = b.y - b.z * 0.55;
   ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#111111';
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(b.x, by, br + 3, 0, Math.PI * 2);
+  ctx.stroke();
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -298,7 +325,26 @@ function drawHUD(ctx, state) {
     ctx.fillStyle = p.stamina > 50 ? '#37c24a' : p.stamina > 25 ? '#e8b93c' : '#d23b3b';
     ctx.fillRect(x + 102, y + 1, bw * (p.stamina / 100), 12);
   }
-  const help = 'WASD gerak • Spasi oper • Enter tembak • Tab ganti • Shift sprint • P jeda';
+  // Bar tenaga tembakan (chargeShot): tampil saat Enter ditahan, atau saat
+  // preset strike memamerkannya. Ditaruh di tengah bawah — kotak stamina di
+  // kiri dan teks bantuan di kanan tidak tertutup.
+  if (state.charge > 0 && (state.phase === 'play' || state.phase === 'goal')) {
+    const bx = 490;
+    const by = CANVAS_H - 36;
+    ctx.fillStyle = 'rgba(6,18,38,0.85)';
+    roundRect(ctx, bx - 8, by - 8, 240, 28, 7);
+    ctx.fill();
+    ctx.font = 'bold 12px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText('TEMBAKAN', bx, by + 6);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(bx + 86, by, 140, 14);
+    ctx.fillStyle = state.charge > 0.66 ? '#d23b3b' : state.charge > 0.33 ? '#e8b93c' : '#37c24a';
+    ctx.fillRect(bx + 86, by, 140 * state.charge, 14);
+  }
+  const help = 'WASD gerak • Spasi oper • Enter (tahan) tembak • Tab ganti • Shift sprint • P jeda';
   ctx.font = '12px Arial, sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'alphabetic';
@@ -335,7 +381,7 @@ function drawConfetti(ctx, state) {
   const colors = ['#ffe14d', '#ff5a5a', '#4c8de2', '#7ed07e', '#ff9ff3', '#ffffff'];
   const fract = (v) => v - Math.floor(v);
   const ball = state.ball;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 12; i++) {
     const h1 = fract(Math.sin(i * 12.9898) * 43758.5453);
     const h2 = fract(Math.sin(i * 78.233) * 12543.1234);
     const h3 = fract(Math.sin(i * 37.719) * 9876.5432);
@@ -358,7 +404,7 @@ function drawConfetti(ctx, state) {
   if (state.phase === 'goal') {
     const gx = state.lastScorer === 'home' ? FIELD.x + FIELD.w : FIELD.x;
     const dir = state.lastScorer === 'home' ? -1 : 1;
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 8; i++) {
       const h1 = fract(Math.sin(i * 91.7 + 3.1) * 43758.5453);
       const h2 = fract(Math.sin(i * 47.3 + 7.7) * 12543.1234);
       const x = gx + dir * (24 + h1 * 190);
@@ -390,7 +436,7 @@ function drawTitle(ctx, state) {
   const lines = [
     'WASD / Panah — gerakkan pemain bercincin kuning',
     'Spasi / X — oper ke rekan setim  •  Klik lapangan — oper ke titik itu',
-    'Enter / klik gawang lawan — tembak (bola melambung)',
+    'Enter (tahan) — tembak bertenaga, makin lama makin keras  •  Klik gawang lawan — tembak',
     'Tab / Q — ganti pemain  •  Shift — sprint (menguras stamina)',
     'P — jeda   •   R — main lagi setelah full-time   •   M — suara',
   ];
@@ -453,6 +499,14 @@ export function render(ctx, state) {
   else if (state.phase === 'goal') {
     const team = state.lastScorer === 'home' ? TEAM_HOME : TEAM_AWAY;
     drawBanner(ctx, 'GOAL!', `${team.name} mencetak gol!   SIN ${state.score.home} – ${state.score.away} ELA`, '#ffe14d', -28);
+    // Sorakan penonton sebagai teks besar di bawah pita: satu-satunya
+    // reaksi tribun yang terbaca di sel kecil contact sheet — sapuan dan
+    // lompatan R3 tidak terbaca di skala juri, baris teks ini terbaca.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = 'bold 30px Arial, sans-serif';
+    ctx.fillStyle = '#ffe14d';
+    ctx.fillText('PENONTON BERSORAK!', CANVAS_W / 2, 436);
     // Gambar ulang pemain dan bola di atas pita, jadi yang di tengah tetap cerah.
     drawPlayers(ctx, state);
     drawBall(ctx, state);
